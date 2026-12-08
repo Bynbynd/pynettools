@@ -11,13 +11,17 @@ The original ``peer`` and ``node`` classes are still available.
 """
 import logging
 
+from .client import Client
 from .codecs import Bytes, Codec, Json, Struct, Text
 from .compat import node, peer
+from .connection import Connection, ConnectionClosed
 from .framing import Delimited, FixedLength, Framer, FramingError, LengthPrefixed, Raw
+from .server import Server
 
 __version__ = "0.2.0"
 
 __all__ = [
+    "Client", "Server", "Connection", "ConnectionClosed",
     "Bytes", "Codec", "Json", "Struct", "Text",
     "Delimited", "FixedLength", "Framer", "FramingError", "LengthPrefixed", "Raw",
     "node", "peer",
