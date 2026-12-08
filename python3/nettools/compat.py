@@ -1,10 +1,10 @@
-"""A small wrapper library for easy TCP socket communication (Python 3).
+"""The original ``peer`` and ``node`` classes, kept so existing scripts run.
 
-Strings passed to the send methods are encoded as UTF-8; bytes are sent
-unchanged. Receive methods return bytes.
+New code should use ``Client`` and ``Server``, which handle message
+framing, timeouts and reconnecting. These classes send and receive raw,
+unframed bytes. Strings passed to the send methods are encoded as UTF-8.
 """
 import socket
-import sys
 
 ENCODING = 'utf-8'
 
@@ -155,25 +155,3 @@ class node:
     def __exit__(self, *exc):
         self.close()
 
-
-if __name__ == "__main__":
-    import random
-    # Usage: python3 nettools.py [host]   (default: all interfaces)
-    host = sys.argv[1] if len(sys.argv) > 1 else '0.0.0.0'
-
-    with node(host) as recvServer, node(host) as sendServer:
-        recvServer.bind(42002, verb=10)
-        sendServer.bind(42001, verb=10)
-        sendServer.listen(1)
-        recvServer.listen(1)
-
-        with sendServer.accept() as sendClient, recvServer.accept() as recvClient:
-            count = 0
-            while True:
-                # Wait for the other side before sending the next message.
-                if not recvClient.receiveData(1024):
-                    break
-                count += 1
-                message = ''.join(str(int(random.random() < 0.98)) for _ in range(53))
-                print(count, message)
-                sendClient.sendData(message)
