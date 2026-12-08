@@ -1,137 +1,139 @@
 import socket
 import sys
-import time
-from thread import *
-#from UserTools import getInput
+
 
 class peer():
-    def __init__(self,Connection,Address):
+    def __init__(self, Connection, Address):
         self.connection = Connection
         self.address = Address
         print "New client connection created. {}".format(self.address)
 
-    def loopback(self,buffer=1024):
-        self.connection.send('Welcome to the party!\r\n')
+    def loopback(self, buffer=1024):
+        self.connection.sendall('Welcome to the party!\r\n')
         while True:
             data = self.connection.recv(buffer)
-            #print data
-            reply = 'Received: ' + data + '\r\n'
-            if not data or data.lower() == 'exit':
-                exit() # Stops the thread
+            # Clients such as telnet send "exit\r\n", so strip before comparing.
+            if not data or data.strip().lower() == 'exit':
                 break
-            self.connection.send(reply)
+            self.connection.sendall('Received: ' + data + '\r\n')
         self.connection.close()
 
-    def sendData(self, message,verb=0):
+    def sendData(self, message, verb=0):
         try:
-            self.connection.send(message)
-        except socket.error:
-            print 'Send failed: {}'.format(socket.error.message)
+            self.connection.sendall(message)
+        except socket.error as e:
+            print 'Send failed: {}'.format(e)
             self.connection.close()
-            sys.exit()
+            raise
         if verb > 0:
             print 'Message sent successfully'
 
     def testLoop(self):
-        self.connection.send('Welcome to the party!\r\n')
+        self.connection.sendall('Welcome to the party!\r\n')
         i = 0
         while True:
-            #time.sleep(1)
             i = i + 1
-            msg = "Test " + str(i)
-            self.connection.send(msg)
+            self.connection.sendall("Test " + str(i))
             data = self.connection.recv(1024)
-            if not data or data.lower() == 'exit':
-                exit() # Stops the thread
+            if not data or data.strip().lower() == 'exit':
                 break
         self.connection.close()
 
     def testMessage(self):
-        self.connection.send('ABCDEFGHIJKLMNOPQRSTUVWXYZ 1234567890')
+        self.connection.sendall('ABCDEFGHIJKLMNOPQRSTUVWXYZ 1234567890')
         self.connection.close()
 
+    def close(self):
+        self.connection.close()
+
+
 class node():
-    def __init__(self,Hostname):
+    def __init__(self, Hostname):
         self.hostname = Hostname
         self.connected = False
         self.bound = False
+        self.socket = None
 
     def printIP(self):
-        try:
-            remote_ip = socket.gethostbyname( self.hostname )
-        except socket.gaierror:
-            # Could not resolve
-            print 'Hostname could not be resolved. Exiting'
-            sys.exit()
-        print self.hostname + ' resolves to ' + remote_ip
+        print self.hostname + ' resolves to ' + self.getIP()
 
     def getIP(self):
         try:
-            remote_ip = socket.gethostbyname( self.hostname )
+            return socket.gethostbyname(self.hostname)
         except socket.gaierror:
-            #could not resolve
-            print 'Hostname could not be resolved. Exiting'
-            sys.exit()
-        return remote_ip
+            print 'Hostname could not be resolved: ' + self.hostname
+            raise
 
     def connect(self, port=80, verb=0):
         try:
-            #create an AF_INET, STREAM socket (TCP)
+            # create an AF_INET, STREAM socket (TCP)
             self.socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        except socket.error, msg:
-            print 'Failed to create socket. Error code: ' + str(msg[0]) + ' , Error message : ' + msg[1]
-            sys.exit();
+        except socket.error as e:
+            print 'Failed to create socket: {}'.format(e)
+            raise
         if verb > 0:
             print 'Socket Created'
             print 'Connecting to', self.hostname, 'on port', port
         try:
-            hostIP = self.getIP()
-            self.socket.connect((self.hostname, port))
+            self.socket.connect((self.getIP(), port))
+            self.connected = True
             if verb > 0:
                 print 'Successfully Connected to ' + self.hostname
-                self.connected = True
         except Exception as e:
             self.connected = False
             print 'Failed to connect to ' + self.hostname, e
 
-    def sendData(self, message='GET / HTTP/1.1\r\n\r\n',verb=0):
+    def sendData(self, message='GET / HTTP/1.1\r\n\r\n', verb=0):
         try:
             self.socket.sendall(message)
-        except socket.error:
-            print 'Send failed: {}'.format(socket.error.message)
-            sys.exit()
+        except socket.error as e:
+            print 'Send failed: {}'.format(e)
+            raise
         if verb > 0:
             print 'Message sent successfully'
 
-    def receiveData(self,bufferSize=4096):
-        reply = self.socket.recv(bufferSize)
-        return reply
+    def receiveData(self, bufferSize=4096):
+        return self.socket.recv(bufferSize)
 
     def bind(self, port=8000, verb=0):
         try:
-            #create an AF_INET, STREAM socket (TCP)
+            # create an AF_INET, STREAM socket (TCP)
             self.socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        except socket.error, msg:
-            print 'Failed to create socket. Error code: ' + str(msg[0]) + ' , Error message : ' + msg[1]
-            sys.exit();
+        except socket.error as e:
+            print 'Failed to create socket: {}'.format(e)
+            raise
+        # Allow re-binding the port right after a previous run exits.
+        self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
 
         if verb > 0:
             print 'Socket Created'
-            print 'Binding to ', self.hostname, 'on port', port
+            print 'Binding to', self.hostname, 'on port', port
         try:
             self.socket.bind((self.hostname, port))
-        except socket.error, msg:
-            print 'Bind failed. Error Code: : ' + str(msg[0]) + ' Message ' + msg[1]
-            sys.exit()
+            self.bound = True
+        except socket.error as e:
+            print 'Bind failed: {}'.format(e)
+            self.socket.close()
+            raise
         if verb > 0:
             print 'Socket Bind Complete.'
 
+    def close(self):
+        if self.socket is not None:
+            self.socket.close()
+        self.connected = False
+        self.bound = False
+
+
 if __name__ == "__main__":
     import random
-    recvServer = node('192.168.100.249')
-    recvServer.bind(42002,verb=10)
+    # Usage: python nettools.py [host]   (default: all interfaces)
+    host = sys.argv[1] if len(sys.argv) > 1 else '0.0.0.0'
 
-    sendServer = node('192.168.100.249')
+    recvServer = node(host)
+    recvServer.bind(42002, verb=10)
+
+    sendServer = node(host)
     sendServer.bind(42001, verb=10)
     sendServer.socket.listen(1)
     con, adr = sendServer.socket.accept()
@@ -139,16 +141,20 @@ if __name__ == "__main__":
 
     recvServer.socket.listen(1)
     con, adr = recvServer.socket.accept()
-    recvClient = peer(con,adr)
+    recvClient = peer(con, adr)
 
     count = 0
-    while True:
-        recvMsg = recvClient.connection.recv(1024)
-        message = ''
-        count = count + 1
-        for i in range(53):
-            decision = random.random() < 0.98
-            message = message + str(int(decision))
-
-        print count, message
-        sendClient.connection.send(message)
+    try:
+        while True:
+            # Wait for the other side before sending the next message.
+            if not recvClient.connection.recv(1024):
+                break
+            count = count + 1
+            message = ''.join(str(int(random.random() < 0.98)) for _ in range(53))
+            print count, message
+            sendClient.sendData(message)
+    finally:
+        sendClient.close()
+        recvClient.close()
+        sendServer.close()
+        recvServer.close()
